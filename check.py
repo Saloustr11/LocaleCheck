@@ -28,17 +28,60 @@ def compare(source, target, path=""):
             yield f"{path}: placeholders differ"
 
 
-if __name__ == "__main__":
+def unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key {key!r}")
+        result[key] = value
+    return result
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"),
+                      object_pairs_hook=unique_keys)
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("translation", type=Path)
-    args = parser.parse_args()
+    parser.add_argument("targets", nargs="+", type=Path)
+    parser.add_argument("--json", action="store_true", help="machine-readable report")
+    args = parser.parse_args(argv)
+    errors, results = {}, {}
     try:
-        issues = list(compare(*(json.loads(p.read_text(encoding="utf-8-sig"))
-                                for p in (args.source, args.translation))))
-    except (ValueError, OSError) as error:
-        parser.error(str(error))
-    for issue in issues:
-        print(issue)
-    print(f"Issues: {len(issues)}")
-    raise SystemExit(int(bool(issues)))
+        source = read(args.source)
+    except (OSError, ValueError) as exc:
+        errors[str(args.source)] = str(exc)
+    if not errors:
+        seen = {args.source.resolve()}
+        for target in args.targets:
+            paths = sorted(target.glob("*.json")) if target.is_dir() else [target]
+            if not paths:
+                errors[str(target)] = "no JSON files"
+            for path in paths:
+                resolved = path.resolve()
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                try:
+                    results[str(path)] = list(compare(source, read(path)))
+                except (OSError, ValueError) as exc:
+                    errors[str(path)] = str(exc)
+        if not results and not errors:
+            errors[str(args.source)] = "no translations to compare"
+    count = sum(map(len, results.values()))
+    if args.json:
+        print(json.dumps(dict(files=results, errors=errors, issues=count), indent=2))
+    else:
+        for path, issues in results.items():
+            for issue in issues or ["OK"]:
+                print(f"{path}: {issue}")
+        for path, error in errors.items():
+            print(f"{path}: ERROR: {error}")
+        print(f"Files: {len(results)} | Issues: {count} | Errors: {len(errors)}")
+    return 2 if errors else int(bool(count))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
