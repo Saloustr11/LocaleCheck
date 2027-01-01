@@ -14,3 +14,30 @@ class TestCheck(unittest.TestCase):
         ]:
             with self.subTest(a=a):
                 self.assertEqual(list(compare(a, b)), expected)
+
+
+class CommandTest(unittest.TestCase):
+    def test_batch(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from check import main
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "en.json"
+            source.write_text('{"title":"Title"}')
+            for data, code in [('{"title":"Titre"}', 0), ('{}', 1),
+                               ('{"x":0,"x":1}', 2), ('{', 2)]:
+                with self.subTest(data=data):
+                    dest = root / "fr.json"
+                    dest.write_text(data)
+                    with redirect_stdout(io.StringIO()) as output:
+                        status = main([str(source), temp, str(dest), "--json"])
+                    report = json.loads(output.getvalue())
+                    self.assertEqual(status, code)
+                    self.assertEqual(report["issues"], int(code == 1))
+                    self.assertEqual(len(report["errors"]), int(code == 2))
+                    self.assertNotIn(str(source), report["files"])
