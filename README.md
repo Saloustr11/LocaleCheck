@@ -45,3 +45,15 @@ and issues counts translation problems. Check errors even when issues is zero.
 команду запуска и ожидаемый результат.
 
 License: 0BSD
+
+## Offline browser checker / Проверка в браузере
+
+Download [localecheck.html](localecheck.html) and open the saved file in a
+modern browser. Paste the original and translation as JSON. No server,
+network, Python or packages required. Run the core tests with `node test_web.js`
+(Node 18+). The browser uses JSON.parse, so duplicate keys keep the last
+value and integers and decimals share a numeric type. Use the CLI for strict checks.
+
+Скачайте файл localecheck.html и откройте его в современном браузере.
+Нажмите «Загрузить пример» или вставьте два JSON-текста и нажмите «Проверить».
+Для проверки повторяющихся ключей используйте версию на Python.

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>LocaleCheck · Проверка перевода</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:980px;padding:5vw 20px;background:#f4f6fb;color:#192842;font:17px/1.5 system-ui}
+header{color:#3650ba;font-weight:750}
+h1{font-size:clamp(28px,5vw,46px);margin:32px 0 0;letter-spacing:-.04em}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px;margin:26px 0}
+label{font-weight:600;min-width:0}
+textarea{display:block;width:100%;margin-top:8px;resize:vertical;border:1px solid #abb8d2;border-radius:12px;padding:14px;font:16px/1.6 monospace;color:inherit}
+button{background:#324aba;color:white;padding:12px 18px;font:inherit;border:0;border-radius:10px;cursor:pointer;margin:0 6px 8px 0}
+button+button{background:#e2e8fc;color:#233884}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;border-left:4px solid #3650ba;padding:16px;font:16px/1.8 monospace}
+pre:empty{display:none}
+</style>
+<header>✓ LocaleCheck</header>
+<h1>Проверка перевода</h1>
+<p>Вставьте два JSON-текста. Проверка работает без сети, данные остаются в браузере.</p>
+<section>
+<label>Оригинал<textarea rows="9" spellcheck="false" placeholder='{"title": "Welcome"}'></textarea></label>
+<label>Перевод<textarea rows="9" spellcheck="false" placeholder='{"title": "Добро пожаловать"}'></textarea></label>
+</section>
+<button id="run">Проверить</button>
+<button id="demo">Загрузить пример</button>
+<pre aria-live="polite"></pre>
+<p>Проверяются ключи, типы, пустые строки и переменные вида {name}. При повторении ключа учитывается последнее значение. Качество перевода не оценивается.</p>
+<script id="core">
+function check(source, target) {
+  const issues = [];
+  const kind = x => x === null ? 'null' : Array.isArray(x) ? 'array' : typeof x;
+  const tokens = x => (x.match(/\{[a-zA-Z_]\w*\}/g) || []).sort().join();
+  function visit(a, b, path) {
+    const report = message => issues.push((path || '(корень)') + ' — ' + message);
+    if (kind(a) !== kind(b)) return report('разные типы');
+    if (typeof a === 'string') {
+      if (a.trim() && !b.trim()) report('пустой перевод');
+      if (tokens(a) !== tokens(b)) report('разные переменные');
+    } else if (a !== null && typeof a === 'object') {
+      for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        const next = path + '/' + key.replaceAll('~', '~0').replaceAll('/', '~1');
+        if (!Object.hasOwn(b, key)) issues.push(next + ' — нет перевода');
+        else if (!Object.hasOwn(a, key)) issues.push(next + ' — лишний ключ');
+        else visit(a[key], b[key], next);
+      }
+    }
+  }
+  visit(source, target, '');
+  return issues;
+}
+</script>
+<script>
+const [left, right] = document.querySelectorAll('textarea');
+const result = document.querySelector('pre');
+document.oninput = () => result.textContent = '';
+function parse(field, label) {
+  try { return JSON.parse(field.value.trim()); }
+  catch { throw new Error(label + ' — проверьте синтаксис JSON'); }
+}
+document.querySelector('#run').onclick = () => {
+  try {
+    const errors = check(parse(left, 'Оригинал'), parse(right, 'Перевод'));
+    result.textContent = errors.length ? ['Найдено проблем: ' + errors.length, ...errors].join('\n') : 'Расхождений не найдено';
+  } catch (error) { result.textContent = error.message; }
+};
+document.querySelector('#demo').onclick = () => {
+  if ((left.value || right.value) && !confirm('Заменить оба текста примером?')) return;
+  left.value = JSON.stringify({welcome:'Hello, {name}', save:'Save'}, null, 2);
+  right.value = JSON.stringify({welcome:'Привет!'}, null, 2);
+  document.querySelector('#run').click();
+};
+</script>
+</html>
