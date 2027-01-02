@@ -9,3 +9,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m unittest -v
       - run: python3 check.py en.json ru.json
+      - run: node test_web.js
